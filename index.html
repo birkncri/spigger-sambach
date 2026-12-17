@@ -149,6 +149,23 @@
   .ses ol{margin:0;padding-left:20px}
   .ses li{font-size:13.5px;padding:1px 0}
   .ses li .p{color:var(--muted);font-weight:700}
+  .ses h4 .dh-link{font-size:12px;font-weight:700;color:var(--red-d);text-decoration:none;border:1px solid var(--line);border-radius:5px;padding:1px 7px;margin-left:6px}
+  .ses h4 .dh-link:hover{background:var(--red);color:#fff;border-color:var(--red)}
+  .wm-stat{margin-top:8px;font-size:12.5px;font-weight:600;color:var(--muted)}
+  .aufg-group{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--red-d);margin:20px 0 8px}
+  .aufg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+  .aufg-card{border:1px solid var(--line);border-left:4px solid var(--red);border-radius:8px;padding:11px 13px;background:var(--card)}
+  .aufg-task{font-size:14px;font-weight:700;margin-bottom:7px;line-height:1.3}
+  .aufg-who{display:flex;flex-wrap:wrap;gap:5px}
+  .aufg-chip{font-size:12.5px;font-weight:600;background:var(--chip,#f3f0ec);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+  .aufg-open{font-size:12.5px;font-style:italic;color:var(--muted)}
+  .aufg-hint{font-size:12px;color:var(--muted);margin-top:7px;line-height:1.4}
+  .wm-all{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+  .wm-all summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--red-d)}
+  .wm-tab{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
+  .wm-tab th,.wm-tab td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left}
+  .wm-tab th{font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:var(--muted)}
+  .wm-tab .r{text-align:right}
 
   .btn{appearance:none;border:1px solid var(--red);background:var(--red);color:#fff;font:inherit;font-weight:700;
     padding:9px 14px;border-radius:8px;cursor:pointer}
@@ -166,6 +183,7 @@
       <button class="tab" role="tab" id="tab-plan" aria-selected="true" aria-controls="panel-plan">Spielplan</button>
       <button class="tab" role="tab" id="tab-train" aria-selected="false" aria-controls="panel-train">Training und Aufstellung</button>
       <button class="tab" role="tab" id="tab-liga" aria-selected="false" aria-controls="panel-liga">Liga</button>
+      <button class="tab" role="tab" id="tab-aufgaben" aria-selected="false" aria-controls="panel-aufgaben">Aufgaben</button>
     </div>
   </div>
 </header>
@@ -323,6 +341,12 @@
     </p>
   </section>
 
+  <section id="panel-aufgaben" role="tabpanel" aria-labelledby="tab-aufgaben" hidden>
+    <h2>Aufgabenverteilung</h2>
+    <p class="sub">Wer kümmert sich um was, rund um Mannschaft, Spielbetrieb und Vereinsleben. Gemeinsam vor dem Ligastart festgelegt.</p>
+    <div id="aufgabenList"></div>
+  </section>
+
   <p class="foot">Erstellt für Spigger Sambach (DJK/SV Sambach). Zum Teilen: Link weitergeben, die Seite läuft in jedem Browser. Liga-Daten sind ein Snapshot vom angegebenen Stand.</p>
 </main>
 
@@ -341,7 +365,7 @@ const SESSIONS=[
   {date:"2026-11-03",players:["Konstantin Sauer","Leo Müller","Sebastian Sauer","Steffen Ramer","Thomas Grau"]},
   {date:"2026-11-11",players:["Daniel Brodmerkel","Thomas Bergmann","Marko Lunz","Thomas Grau","Henrik Marquardt","Steffen Ramer","Konstantin Sauer","Christian Birkner","Markus Seeberger","Ludwig Müller"]},
   {date:"2026-11-18",players:["Ludwig Müller","Thomas Grau","Leo Müller","Sebastian Sauer","Christian Birkner"]},
-  {date:"2026-12-15",players:["Marko Lunz","Christian Birkner","Steffen Ramer","Leo Müller","Thomas Grau","Henrik Marquardt"]}
+  {date:"2026-12-15",players:["Marko Lunz","Christian Birkner","Steffen Ramer","Leo Müller","Thomas Grau","Henrik Marquardt"],link:"https://www.darthelfer.de/adminbereich?dialog=event&dialogid=8ed93897-af3e-42d0-b88d-1623f1c481b6"}
 ];
 const S1="Spigger Sambach I",S2="Spigger Sambach II";
 const FIX=[
@@ -468,16 +492,32 @@ function updateLineup(team){const lp=lineupParts(team);
 
 function renderWeltmeister(){const c={};
   SESSIONS.forEach(s=>s.players.forEach(p=>{c[p]=(c[p]||0)+1;}));
-  const top=Object.keys(c).map(n=>({name:n,games:c[n]}))
-    .sort((a,b)=>b.games-a.games||a.name.localeCompare(b.name,"de")).slice(0,3);
+  const all=Object.keys(c).map(n=>({name:n,games:c[n]}))
+    .sort((a,b)=>b.games-a.games||a.name.localeCompare(b.name,"de"));
+  const total=SESSIONS.length;
+  const slots=SESSIONS.reduce((s,x)=>s+x.players.length,0);
+  const avg=(slots/total).toFixed(1).replace(".",",");
+  // Medaillen nach Wert-Stufen: gleiche Trainingszahl = gleiche Medaille; mind. 3 Personen, bei Gleichstand aufgefüllt
+  const medals=[];let pos=0,lastVal=null;
+  for(const r of all){
+    if(r.games!==lastVal){if(medals.length>=3||pos>=3)break;pos++;lastVal=r.games;}
+    medals.push({name:r.name,games:r.games,pos});
+  }
+  const fullRows=all.map((r,i)=>`<tr><td class="r">${i+1}</td><td>${r.name}</td>`+
+      `<td class="r">${r.games} / ${total}</td><td class="r">${Math.round(r.games/total*100)}%</td></tr>`).join("");
   document.getElementById("weltmeister").innerHTML='<div class="wm-title">Trainingsweltmeister (meiste Trainings, gesamte Saison)</div>'+
-    '<ol class="wm-list">'+top.map((r,i)=>`<li><span class="wm-pos p${i+1}">${i+1}</span><span class="wm-name">${r.name}</span>`+
-      `<span class="wm-val">${r.games} Training${r.games===1?"":"s"}</span></li>`).join("")+'</ol>';}
+    '<ol class="wm-list">'+medals.map(r=>`<li><span class="wm-pos p${r.pos}">${r.pos}</span><span class="wm-name">${r.name}</span>`+
+      `<span class="wm-val">${r.games} Training${r.games===1?"":"s"}</span></li>`).join("")+'</ol>'+
+    `<div class="wm-stat">Ø ${avg} Teilnehmer pro Training · ${total} Trainings gesamt</div>`+
+    `<details class="wm-all"><summary>Vollständige Teilnahme-Tabelle (${all.length} Spieler, ${total} Trainings)</summary>`+
+    `<table class="wm-tab"><thead><tr><th class="r">#</th><th>Spieler</th><th class="r">Trainings</th><th class="r">Quote</th></tr></thead>`+
+    `<tbody>${fullRows}</tbody></table></details>`;}
 function renderSessions(){const box=document.getElementById("sessionList");box.innerHTML="";
   [...SESSIONS].sort((a,b)=>b.date.localeCompare(a.date)).forEach(s=>{const n=s.players.length;
     const d=s.date.slice(8,10)+"."+s.date.slice(5,7)+"."+s.date.slice(0,4);
     const div=document.createElement("div");div.className="ses";
-    div.innerHTML=`<h4>${d} <span class="p" style="font-weight:600;color:var(--muted)">(${n} Teilnehmer)</span></h4>`+
+    const link=s.link?` <a class="dh-link" href="${s.link}" target="_blank" rel="noopener">Darthelfer</a>`:"";
+    div.innerHTML=`<h4>${d} <span class="p" style="font-weight:600;color:var(--muted)">(${n} Teilnehmer)</span>${link}</h4>`+
       "<ol>"+s.players.map((p,i)=>`<li>${p} <span class="p">${n-i} Pkt</span></li>`).join("")+"</ol>";
     box.appendChild(div);});}
 
@@ -508,12 +548,51 @@ function renderFixtures(){const box=document.getElementById("fixtures");box.inne
     box.appendChild(div);});
   if(!shown)box.innerHTML='<p class="sub">Keine Spiele in dieser Ansicht.</p>';}
 
-function selectTab(w){["plan","train","liga"].forEach(k=>{
+const AUFGABEN=[
+  {group:"Mannschaft",items:[
+    {task:"Kapitän Erste Mannschaft",who:["Leo Müller"]},
+    {task:"Kapitän Zweite Mannschaft",who:["Christian Birkner"]},
+  ]},
+  {group:"Laufende Aufgaben",items:[
+    {task:"Ergebnisse in Social Media posten",who:["Sebastian Sauer","Ludwig Müller"],
+      hint:"Instagram: regelmäßige Posts rund um den Trainingstag, dazu Flyer und Ergebnisse bei anstehenden Spielen."},
+    {task:"Gemeindeblatt: Spiele melden",who:["Thomas Grau"],
+      hint:"Jeweils zur Monatsmitte die Spiele des Folgemonats melden."},
+    {task:"Spielbericht Ziegelbergnews",who:["Christian Birkner"],
+      hint:"Zweimal im Jahr: zur Jahreshauptversammlung im März und zur Sportlerehrung im August."},
+    {task:"nuLiga: Spielmeldungen",who:["Felix Schulz"],
+      hint:"Spielmeldungen bis spätestens Sonntag erfassen."},
+    {task:"Kassierer",who:["Henrik Marquardt"]},
+    {task:"Trainingssoftware sicherstellen, Pünktlichkeit und reibungsloser Ablauf",who:["Henrik Marquardt","Marko Lunz","Felix Schulz","Leo Müller"],
+      hint:"Darthelfer einstellen und einrichten, damit das Training pünktlich und reibungslos starten kann."},
+  ]},
+  {group:"Events und Orga",items:[
+    {task:"Orgateam Dreikönigsdartsturnier",who:["Holger Wiesneth"],
+      hint:"Immer am 6. Januar. Organisation startet im Dezember davor. Mit weiteren Helfern."},
+    {task:"Orgateam Saisonabschluss",who:["Holger Wiesneth","Markus Seeberger"],
+      hint:"In der Regel im Mai."},
+    {task:"Orgateam Weihnachtsfeier",who:["Holger Wiesneth","Markus Seeberger"],
+      hint:"In der Regel zwischen Weihnachten und Silvester."},
+  ]},
+];
+function renderAufgaben(){const box=document.getElementById("aufgabenList");box.innerHTML="";
+  AUFGABEN.forEach(g=>{
+    const h=document.createElement("div");h.className="aufg-group";h.textContent=g.group;box.appendChild(h);
+    const grid=document.createElement("div");grid.className="aufg-grid";
+    g.items.forEach(it=>{const c=document.createElement("div");c.className="aufg-card";
+      const who=it.who.length?`<div class="aufg-who">${it.who.map(w=>`<span class="aufg-chip">${w}</span>`).join("")}</div>`
+                           :`<div class="aufg-open">noch offen</div>`;
+      c.innerHTML=`<div class="aufg-task">${it.task}</div>${who}`+(it.hint?`<div class="aufg-hint">${it.hint}</div>`:"");
+      grid.appendChild(c);});
+    box.appendChild(grid);});}
+
+function selectTab(w){["plan","train","liga","aufgaben"].forEach(k=>{
     document.getElementById("tab-"+k).setAttribute("aria-selected",w===k);
     document.getElementById("panel-"+k).hidden=(w!==k);});}
 document.getElementById("tab-plan").addEventListener("click",()=>selectTab("plan"));
 document.getElementById("tab-train").addEventListener("click",()=>selectTab("train"));
 document.getElementById("tab-liga").addEventListener("click",()=>selectTab("liga"));
+document.getElementById("tab-aufgaben").addEventListener("click",()=>selectTab("aufgaben"));
 document.getElementById("planChips").addEventListener("click",e=>{const b=e.target.closest(".chip");if(!b)return;
   document.querySelectorAll("#planChips .chip").forEach(c=>c.setAttribute("aria-pressed",c===b));planType=b.dataset.f;renderFixtures();});
 const monthSel=document.getElementById("monthFilter");
@@ -526,7 +605,7 @@ document.getElementById("exportBtn").addEventListener("click",()=>{const txt=JSO
     ()=>document.getElementById("exportMsg").textContent="In die Zwischenablage kopiert.",
     ()=>document.getElementById("exportMsg").textContent="Kopieren nicht möglich, bitte aus der Datei übernehmen.");});
 
-renderFixtures();renderBoard();renderTeams();renderSessions();renderWeltmeister();
+renderFixtures();renderBoard();renderTeams();renderSessions();renderWeltmeister();renderAufgaben();
 </script>
 </body>
 </html>
